@@ -1,0 +1,11 @@
+# This project is a single self-contained static HTML page (no framework,
+# no package manager, no build step). Netlify publishes the folder as-is.
+[build]
+  publish = "bilimlar aro testlar ibrohim"
+  command = ""
+
+# The page is not named index.html, so serve it at the site root.
+[[redirects]]
+  from = "/"
+  to = "/bilim-olami.html"
+  status = 200
