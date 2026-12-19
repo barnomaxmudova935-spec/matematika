@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bilim Olami</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;min-height:100vh;color:#fff;background:linear-gradient(-45deg,#1b1464,#4a1d96,#0c4a6e,#134e4a);background-size:400% 400%;animation:bg 18s ease infinite;padding:12px}
+@keyframes bg{50%{background-position:100% 50%}}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+@keyframes pop{50%{transform:scale(1.12)}}
+@keyframes fall{to{transform:translateY(105vh) rotate(700deg)}}
+@keyframes float{50%{margin-top:12px}}
+#app{max-width:820px;margin:auto}
+header{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+header b{margin-right:auto;font-size:20px}
+h1,h2{margin:8px 0;text-align:center}
+.card{background:#ffffff18;border:1px solid #ffffff30;border-radius:20px;padding:16px;margin:10px 0;animation:up .4s}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}
+button,select,input{font:inherit;border:0;border-radius:14px;padding:11px 15px}
+button{background:#fff;color:#1e1b4b;font-weight:700;cursor:pointer;transition:transform .15s,box-shadow .15s}
+button:hover{transform:translateY(-3px);box-shadow:0 8px 18px #0006}
+button:disabled{cursor:default;opacity:.75;transform:none}
+select,input{background:#fff;color:#111;max-width:100%}
+.tile{min-height:92px;animation:up .4s both}
+.tile small{display:block;font-weight:400;margin-top:4px}
+.gold{background:linear-gradient(135deg,#fde047,#fb923c)}
+.ok{background:#4ade80!important;animation:pop .4s;opacity:1!important}
+.no{background:#f87171!important;animation:shake .35s;opacity:1!important}
+.sel{background:#facc15}
+.q{font-size:21px;text-align:center;margin:10px;white-space:pre-line}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:8px 0}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.bar{height:10px;background:#0005;border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#34d399,#facc15);transition:width .4s}
+.msg{min-height:24px;text-align:center;margin:10px;white-space:pre-line}
+.confetti{position:fixed;top:-20px;width:9px;height:14px;animation:fall 2.6s linear forwards;pointer-events:none;z-index:9}
+.balloon{border-radius:50% 50% 46% 46%;min-height:110px;animation:float 2s ease-in-out infinite;color:#fff;background:#db2777}
+.balloon:nth-child(2n){background:#2563eb;animation-delay:.5s}
+.balloon:nth-child(3n){background:#059669;animation-delay:1s}
+.mem{min-height:78px;overflow-wrap:anywhere}
+.field{position:relative;height:130px;background:#0004;border-radius:16px;overflow:hidden;font-size:50px}
+.field span{position:absolute;bottom:18px;transition:left .1s linear}
+.maze{display:grid;gap:3px;max-width:390px;margin:auto}
+.cell{aspect-ratio:1;background:#ffffff25;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:clamp(18px,6vw,30px)}
+.wall{background:#0f172a}
+.bot{display:inline-block;transition:transform .25s;animation:pop .4s}
+.scene{font-size:70px;text-align:center;animation:float 3s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+const app=document.getElementById('app');
+const R=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const pick=a=>a[R(0,a.length-1)];
+const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=R(0,i);[a[i],a[j]]=[a[j],a[i]]}return a};
+let S={xp:0,stars:{},sound:true};
+try{S=Object.assign(S,JSON.parse(localStorage.getItem('bilim58')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('bilim58',JSON.stringify(S))}catch(e){}};
+
+/* ---------- vaqt boshqaruvi, tovush, animatsiya ---------- */
+let timers=[],run=0;
+const later=(f,ms)=>timers.push(setTimeout(f,ms));
+const every=(f,ms)=>{const t=setInterval(f,ms);timers.push(t);return t};
+const stop=()=>{run++;timers.forEach(t=>{clearTimeout(t);clearInterval(t)});timers=[]};
+let ac;
+function beep(good){if(!S.sound)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.connect(g);g.connect(ac.destination);o.frequency.value=good?660:180;g.gain.value=.08;o.start();if(good)o.frequency.setValueAtTime(880,ac.currentTime+.08);o.stop(ac.currentTime+.18)}catch(e){}}
+function confetti(){for(let i=0;i<60;i++){const c=document.createElement('i');c.className='confetti';c.style.left=R(0,100)+'vw';c.style.background=`hsl(${R(0,360)},90%,60%)`;c.style.animationDelay=R(0,800)/1000+'s';document.body.appendChild(c);setTimeout(()=>c.remove(),3600)}}
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function btn(text,fn,cls){const b=el('button',text,cls);b.onclick=fn;return b}
+function add(p,...c){c.forEach(x=>p.appendChild(x));return p}
+function screen(title){stop();app.innerHTML='';const h=el('header');add(h,el('b','🚀 Bilim Olami'),el('span',`⭐ ${total()}  |  ${S.xp} ball  |  ${Math.floor(S.xp/200)+1}-daraja`),btn('🏠',home),btn(S.sound?'🔊':'🔇',e=>{S.sound=!S.sound;save();e.target.textContent=S.sound?'🔊':'🔇'}));add(app,h);if(title)add(app,el('h2',title));const c=el('div',null,'card');add(app,c);window.scrollTo(0,0);return c}
+const total=()=>Object.values(S.stars).reduce((a,b)=>a+b,0);
+
+/* ---------- savol yaratuvchilar: [savol, javob, izoh, chalg'ituvchilar] ---------- */
+const Q=(q,a,why,w)=>({q,a:String(a),why,w:w&&w.map(String)});
+const num=(q,n,why)=>Q(q,n,why);
+const M=[
+['add','Qo\'shish','Xonalar bo\'yicha qo\'shing. 47+35: 40+30=70, 7+5=12, jami 82.',l=>{const m=[20,100,1000][l],a=R(1,m),b=R(1,m);return num(`${a} + ${b} = ?`,a+b,`${a} + ${b} = ${a+b}`)}],
+['sub','Ayirish','Ayirishni qo\'shish bilan tekshiring: 52−17=35, chunki 35+17=52.',l=>{const m=[20,100,1000][l],a=R(1,m),b=R(0,a);return num(`${a} − ${b} = ?`,a-b,`Tekshirish: ${a-b} + ${b} = ${a}`)}],
+['mul','Ko\'paytirish','Ko\'paytirish — takroriy qo\'shish: 4×3 = 4+4+4 = 12.',l=>{const m=[9,15,30][l],a=R(2,m),b=R(2,m);return num(`${a} × ${b} = ?`,a*b,`${a} ni ${b} marta qo'shsak ${a*b}`)}],
+['div','Bo\'lish','Bo\'lishni ko\'paytirish bilan tekshiring: 42:6=7, chunki 7×6=42.',l=>{const m=[9,12,25][l],a=R(2,m),b=R(2,m);return num(`${a*b} : ${b} = ?`,a,`${a} × ${b} = ${a*b}`)}],
+['order','Amallar tartibi','Avval qavs, keyin ko\'paytirish va bo\'lish, so\'ng qo\'shish va ayirish. 2+3×4=14.',l=>{const m=[5,10,20][l],a=R(2,m),b=R(2,m),c=R(2,m);return l<2?num(`${a} + ${b} × ${c} = ?`,a+b*c,`Avval ${b}×${c}=${b*c}, keyin ${a} qo'shiladi`):num(`(${a} + ${b}) × ${c} = ?`,(a+b)*c,`Avval qavs: ${a+b}, keyin ×${c}`)}],
+['neg','Manfiy sonlar','Son o\'qida qo\'shish o\'ngga, ayirish chapga yuradi. 3−8 = −5.',l=>{const m=[10,30,100][l],a=R(-m,m),b=R(1,m),p=R(0,1);return num(`${a} ${p?'+':'−'} ${b} = ?`,p?a+b:a-b,`Son o'qida ${a} dan ${b} qadam ${p?"o'ngga":'chapga'}`)}],
+['frac','Kasrlar','Maxraji bir xil kasrlarda suratlar qo\'shiladi: 1/5+2/5=3/5. Maxraj o\'zgarmaydi.',l=>{const d=R(5,[9,15,25][l]),a=R(1,d-2),b=R(1,d-1-a);return Q(`${a}/${d} + ${b}/${d} = ?`,`${a+b}/${d}`,`Suratlar: ${a}+${b}=${a+b}, maxraj ${d}`,[`${a+b}/${2*d}`,`${a+b+1}/${d}`,`${a*b+d}/${d}`,`${a+b}/${d+1}`])}],
+['part','Sonning qismi','Sonning 3/4 qismi: 4 ga bo\'lib, 3 ga ko\'paytiring. 20 ning 3/4 qismi 15.',l=>{const d=R(2,[5,8,12][l]),n=R(1,d-1),k=R(2,[8,15,30][l]);return num(`${d*k} ning ${n}/${d} qismi nechaga teng?`,n*k,`${d*k}:${d}=${k}, ${k}×${n}=${n*k}`)}],
+['dec','O\'nli kasrlar','Vergullarni ustma-ust qo\'yib qo\'shing: 1.5+2.7=4.2. Bu o\'yinda vergul o\'rniga nuqta yoziladi.',l=>{const m=[50,200,1000][l],a=R(1,m),b=R(1,m);return num(`${a/10} + ${b/10} = ?`,(a+b)/10,`O'ndan birlarda: ${a}+${b}=${a+b}, ya'ni ${(a+b)/10}`)}],
+['pct','Foizlar','1% — sonning yuzdan bir qismi. 200 ning 15% i: 200×15:100=30.',l=>{const p=pick([[10,50],[10,20,25,50],[5,15,30,40,75]][l]),n=20*R(1,[10,25,60][l]);return num(`${n} ning ${p}% i nechaga teng?`,n*p/100,`${n} × ${p} : 100 = ${n*p/100}`)}],
+['pow','Daraja','3² = 3×3 = 9, 2³ = 2×2×2 = 8.',l=>{const a=R(2,[12,13,15][l]),p=pick([2,3]);return num(`${a}${p===2?'²':'³'} = ?`,a**p,`${Array(p).fill(a).join(' × ')} = ${a**p}`)}],
+['root','Kvadrat ildiz','√49=7, chunki 7×7=49.',l=>{const a=R(2,[13,20,30][l]);return num(`√${a*a} = ?`,a,`${a} × ${a} = ${a*a}`)}],
+['eq','Tenglamalar','x+5=12 bo\'lsa, x=12−5=7. Ikkala tomonda bir xil amal bajariladi.',l=>{const x=R(1,[15,30,50][l]),b=R(1,30),k=l?R(2,9):1;return num(`${k>1?k:''}x + ${b} = ${k*x+b}\nx = ?`,x,`${k>1?k:''}x = ${k*x}, demak x = ${x}`)}],
+['geo','Yuza va perimetr','To\'g\'ri to\'rtburchak: yuza S=a×b, perimetr P=2×(a+b).',l=>{const m=[10,20,50][l],a=R(2,m),b=R(2,m),s=R(0,1);return num(`Tomonlari ${a} va ${b} bo'lgan to'g'ri to'rtburchak ${s?'yuzasi':'perimetri'}?`,s?a*b:2*(a+b),s?`S = ${a}×${b} = ${a*b}`:`P = 2×(${a}+${b}) = ${2*(a+b)}`)}]
+];
+
+/* juftliklar: "savol=javob" */
+function bank(id,name,lesson,ask,data){const p=data.split(';').map(x=>x.split('='));return[id,name,lesson,l=>{const[k,v]=pick(p);return Q(ask.replace('*',k),v,`${k} → ${v}`,mix(p.map(x=>x[1]).filter(x=>x!==v)))},p]}
+const bin=n=>n.toString(2);
+const I=[
+['b2d','Ikkilikdan o\'nlikka','Xonalar qiymati o\'ngdan: 1,2,4,8… 101₂ = 4+0+1 = 5.',l=>{const n=R(2,[15,31,127][l]);return num(`${bin(n)}₂ o'nlik sanoq sistemasida nechaga teng?`,n,`1 turgan xonalar qiymati yig'indisi ${n}`)}],
+['d2b','O\'nlikdan ikkilikka','Sonni 2 ga bo\'lib, qoldiqlarni teskari tartibda yozing. 6 → 110.',l=>{const n=R(4,[15,31,127][l]);return Q(`${n} sonining ikkilik ko'rinishi?`,bin(n),`${n} = ${bin(n)}₂`,[bin(n+1),bin(n-1),bin(n+2),bin(n-2)])}],
+['unit','Axborot o\'lchovi','1 bayt = 8 bit. 1 KB = 1024 bayt. 1 MB = 1024 KB.',l=>{const n=R(2,[16,32,64][l]),t=pick([['bayt','bit',8],['KB','bayt',1024],['MB','KB',1024]].slice(0,l+1));return num(`${n} ${t[0]} necha ${t[1]}?`,n*t[2],`${n} × ${t[2]} = ${n*t[2]}`)}],
+['logic','Mantiqiy amallar','1 — rost, 0 — yolg\'on. AND: ikkalasi 1 bo\'lsa 1. OR: kamida bittasi 1 bo\'lsa 1. XOR: qiymatlar har xil bo\'lsa 1. NOT: teskarisi.',l=>{const a=R(0,1),b=R(0,1),c=R(0,1),o=pick(['AND','OR','XOR']),f=(x,y)=>o==='AND'?x&y:o==='OR'?x|y:x^y;const r=l<2?f(a,b):f(a,b)^1;return Q(l<2?`${a} ${o} ${b} = ?`:`NOT (${a} ${o} ${b}) = ?`,r,`Natija: ${r}`,[1-r])}],
+['loop','Sikllar','for takrorlaydi. range(3) qiymatlari: 0, 1, 2, ya\'ni 3 marta.',l=>{const n=R(2,[5,10,20][l]),k=R(1,[3,5,9][l]);return num(`s = 0\nfor i in range(${n}):\n    s = s + ${k}\nprint(s)`,n*k,`Sikl ${n} marta ishlaydi: ${n}×${k}=${n*k}`)}],
+['cond','Shart operatori','if sharti rost bo\'lsa birinchi blok, aks holda else bloki bajariladi.',l=>{const m=[10,50,100][l],x=R(1,m),y=R(1,m),r=x>y?x-y:x+y;return num(`x = ${x}\nif x > ${y}:\n    print(x - ${y})\nelse:\n    print(x + ${y})`,r,`${x} > ${y} sharti ${x>y?'rost':"yolg'on"}`)}],
+bank('dev','Qurilmalar','Kiritish qurilmasi ma\'lumot kiritadi, chiqarish qurilmasi natijani ko\'rsatadi.','"*" qaysi turdagi qurilma?','Klaviatura=kiritish;Sichqoncha=kiritish;Skaner=kiritish;Mikrofon=kiritish;Veb-kamera=kiritish;Monitor=chiqarish;Printer=chiqarish;Karnay=chiqarish;Proyektor=chiqarish;Quloqchin=chiqarish;Plotter=chiqarish;Grafik planshet=kiritish'),
+bank('hw','Kompyuter qismlari','Har bir qismning o\'z vazifasi bor. Masalan, protsessor hisoblaydi.','"*" ning asosiy vazifasi?','Protsessor=buyruqlarni bajarish;Operativ xotira=vaqtincha saqlash;SSD=doimiy saqlash;Videokarta=tasvirni hisoblash;Ona plata=qismlarni bog\'lash;Quvvat bloki=tok bilan ta\'minlash;Kuler=sovitish;Tarmoq kartasi=tarmoqqa ulanish;Monitor=tasvirni ko\'rsatish;Klaviatura=matn kiritish;Printer=qog\'ozga chop etish;Mikrofon=ovoz kiritish'),
+bank('key','Tezkor tugmalar','Windows tezkor tugmalari ishni tezlashtiradi. Ctrl+C — nusxalash.','* nima qiladi? (Windows)','Ctrl+C=nusxalash;Ctrl+V=qo\'yish;Ctrl+X=qirqish;Ctrl+Z=bekor qilish;Ctrl+S=saqlash;Ctrl+A=hammasini belgilash;Ctrl+P=chop etish;Ctrl+F=qidirish;Ctrl+N=yangi hujjat yoki oyna;Ctrl+O=ochish;Alt+Tab=oynalarni almashtirish;Win+E=fayl menejerini ochish'),
+bank('ext','Fayl turlari','Fayl kengaytmasi nuqtadan keyin yoziladi va fayl turini bildiradi.','.* fayli qaysi turga kiradi?','txt=oddiy matn;jpg=rasm (siqilgan foto);mp3=audio;mp4=video;pdf=PDF hujjat;docx=Word hujjati;xlsx=Excel jadvali;pptx=taqdimot;zip=arxiv;html=veb-sahifa;py=Python dasturi;exe=Windows dasturi'),
+bank('net','Internet atamalari','Internet — bir-biriga ulangan kompyuter tarmoqlari.','"*" nima?','Brauzer=veb-sahifalarni ochuvchi dastur;Server=xizmat ko\'rsatuvchi kompyuter;URL=resurs manzili;IP manzil=tarmoqdagi qurilma raqami;DNS=nomni IP manzilga aylantiruvchi tizim;Wi-Fi=simsiz tarmoq;HTTPS=shifrlangan veb-protokol;Router=tarmoqlarni bog\'lovchi qurilma;Email=elektron pochta;Fishing=aldab ma\'lumot o\'g\'irlash;Antivirus=zararli dasturlardan himoya;Qidiruv tizimi=internetdan ma\'lumot topuvchi xizmat'),
+bank('tag','HTML teglari','HTML sahifa tuzilishini teglar bilan belgilaydi.','<*> tegi nima uchun?','p=paragraf;a=havola;img=rasm;h1=eng katta sarlavha;ul=belgili ro\'yxat;ol=raqamli ro\'yxat;li=ro\'yxat bandi;table=jadval;button=tugma;br=yangi qatorga o\'tish;input=ma\'lumot kiritish maydoni;title=sahifa nomi'),
+bank('pyt','Python asoslari','Python — o\'qilishi oson dasturlash tili.','Python\'da "*" nima?','print()=ekranga chiqarish;input()=foydalanuvchidan olish;len()=uzunlikni topish;int()=butun songa aylantirish;str()=matnga aylantirish;float()=kasr songa aylantirish;max()=eng kattasini topish;min()=eng kichigini topish;sum()=yig\'indini topish;type()=turini aniqlash;def=funksiya e\'lon qilish;while=shartli sikl')
+];
+const E=[
+bank('ani','Animals','Hayvon nomlari: cat — mushuk, dog — it.','"*" inglizcha qanday?','mushuk=cat;it=dog;ot=horse;sigir=cow;qo\'y=sheep;sher=lion;fil=elephant;maymun=monkey;ayiq=bear;bo\'ri=wolf;tulki=fox;quyon=rabbit'),
+bank('food','Food','Ovqat nomlari: bread — non, milk — sut.','"*" inglizcha qanday?','non=bread;sut=milk;suv=water;olma=apple;go\'sht=meat;tuxum=egg;guruch=rice;baliq=fish;shakar=sugar;tuz=salt;sariyog\'=butter;asal=honey'),
+bank('fam','Family','Oila: mother — ona, father — ota.','"*" inglizcha qanday?','ona=mother;ota=father;opa yoki singil=sister;aka yoki uka=brother;buvi=grandmother;bobo=grandfather;qiz farzand=daughter;o\'g\'il farzand=son;xotin=wife;er=husband;ota-ona=parents;bolalar=children'),
+bank('sch','School','Maktab so\'zlari: book — kitob, pen — ruchka.','"*" inglizcha qanday?','kitob=book;ruchka=pen;qalam=pencil;o\'qituvchi=teacher;o\'quvchi=pupil;parta=desk;daftar=notebook;chizg\'ich=ruler;doska=board;sumka=bag;dars=lesson;kutubxona=library'),
+bank('col','Colours','Ranglar: red — qizil, blue — ko\'k.','"*" inglizcha qanday?','qizil=red;ko\'k=blue;yashil=green;sariq=yellow;qora=black;oq=white;jigarrang=brown;pushti=pink;kulrang=grey;to\'q sariq=orange;binafsha=purple;oltin rang=gold'),
+bank('body','Body','Tana a\'zolari: head — bosh, hand — qo\'l panjasi.','"*" inglizcha qanday?','bosh=head;ko\'z=eye;quloq=ear;burun=nose;og\'iz=mouth;tish=tooth;qo\'l panjasi=hand;oyoq panjasi=foot;barmoq=finger;soch=hair;yurak=heart;tizza=knee'),
+bank('past','Past Simple','Noto\'g\'ri fe\'llar o\'tgan zamonda o\'zgaradi: go → went.','"*" fe\'lining Past Simple shakli?','go=went;see=saw;eat=ate;drink=drank;write=wrote;take=took;come=came;buy=bought;run=ran;swim=swam;make=made;give=gave'),
+bank('opp','Opposites','Antonim — qarama-qarshi ma\'noli so\'z: big — small.','"*" so\'zining antonimi?','big=small;hot=cold;old=new;fast=slow;happy=sad;tall=short;open=closed;clean=dirty;early=late;easy=difficult;rich=poor;full=empty'),
+bank('plur','Plurals','Ko\'plik odatda -s bilan yasaladi, ayrim so\'zlar o\'zgaradi: man → men.','"*" so\'zining ko\'pligi?','man=men;woman=women;child=children;tooth=teeth;foot=feet;mouse=mice;box=boxes;city=cities;leaf=leaves;bus=buses;baby=babies;knife=knives'),
+bank('comp','Comparatives','Qisqa sifatga -er qo\'shiladi: tall → taller. Ba\'zilari istisno.','"*" sifatining qiyosiy darajasi?','good=better;bad=worse;big=bigger;small=smaller;happy=happier;hot=hotter;tall=taller;nice=nicer;easy=easier;expensive=more expensive;beautiful=more beautiful;thin=thinner'),
+bank('be','To be','I — am; he, she, it — is; we, you, they — are.','Bo\'sh joyga mosini qo\'ying:\n*','I ___ a pupil.=am;She ___ my sister.=is;They ___ at home.=are;We ___ friends.=are;He ___ tall.=is;It ___ cold today.=is;You ___ very kind.=are;I ___ ten years old.=am;My parents ___ doctors.=are;Tom ___ happy.=is;The books ___ new.=are;This apple ___ red.=is'),
+bank('psimp','Present Simple','He, she, it bilan fe\'lga -s yoki -es qo\'shiladi: she reads.','Fe\'lning to\'g\'ri shakli:\n*','He ___ to school. (go)=goes;She ___ books. (read)=reads;I ___ tea. (like)=like;They ___ football. (play)=play;Ali ___ TV. (watch)=watches;We ___ English. (study)=study;My mum ___ well. (cook)=cooks;The baby ___ a lot. (cry)=cries;You ___ fast. (run)=run;It ___ in spring. (rain)=rains;He ___ his homework. (do)=does;She ___ a cat. (have)=has'),
+bank('quest','Question words','What — nima, Where — qayer, When — qachon, Who — kim, Why — nega.','"*" inglizcha qanday?','nima=what;qayerda=where;qachon=when;kim=who;nega=why;qanday=how;qaysi=which;kimning=whose;nechta=how many;qancha (sanalmaydigan)=how much;necha yoshda=how old;qancha vaqt davomida=how long')
+];
+const SUB={m:{n:'Matematika',i:'🧮',t:M},i:{n:'Informatika',i:'💻',t:I},e:{n:'Ingliz tili',i:'🇬🇧',t:E}};
+const lessonOf=n=>[...M,...I,...E].find(t=>t[1]===n)[2];
+const LV=['Oson','O\'rta','Qiyin'];
+
+/* takrorlanmas savollar va variantlar */
+function make(t,l,n){const out=[],seen=new Set();for(let g=0;out.length<n&&g<2000;g++){const x=t[3](l),k=x.q+'|'+x.a;if(!seen.has(k)){seen.add(k);x.topic=t[1];out.push(x)}}while(out.length<n){const x=t[3](l);x.topic=t[1];out.push(x)}return out}
+function options(x,n){let w=[];if(x.w)w=[...new Set(x.w)].filter(v=>v!==x.a);else{const v=+x.a,step=x.a.includes('.')?.1:1,s=new Set();while(s.size<5){const c=+(v+R(-9,9)*step).toFixed(1);if(c!==v)s.add(String(c))}w=[...s]}return mix([x.a,...mix(w).slice(0,n-1)])}
+const norm=s=>s.trim().toLowerCase().replace(/[‘’ʻʼ`]/g,"'").replace('−','-').replace(',','.').replace(/\s+/g,' ');
+
+/* ---------- umumiy natija ---------- */
+function finish(id,ok,all,again,wrong=[]){const pc=all?Math.round(ok/all*100):0,st=pc>=90?3:pc>=70?2:pc>=50?1:0;S.xp+=ok*10;if(id)S.stars[id]=Math.max(S.stars[id]||0,st);save();const c=screen('Natija');add(c,el('div',st?'⭐'.repeat(st):'💪','scene'),el('div',`${ok} / ${all} — ${pc}%\n+${ok*10} ball`,'q'));if(st>1)confetti();
+if(wrong.length){add(c,el('h2','Xatolar tahlili'));wrong.forEach(w=>add(c,el('div',`❌ ${w.q}\n✅ ${w.a} — ${w.why}`,'msg')));add(c,el('div','📚 Takrorlang: '+[...new Set(wrong.map(w=>w.topic))].join(', '),'msg'))}
+add(c,add(el('div',null,'row'),btn('🔁 Qayta',again),btn('🏠 Bosh sahifa',home)))}
+
+function lesson(title,text,sample,start){const c=screen(title);add(c,el('div','📖','scene'),el('div',text,'q'));if(sample){const x=sample();add(c,el('div',`Misol: ${x.q}\nJavob: ${x.a}\n${x.why}`,'msg'))}const r=el('div',null,'row');LV.forEach((n,i)=>add(r,btn(n+' ▶',()=>start(i))));add(c,el('p','Darajani tanlang:','msg'),r)}
+
+/* ---------- test dvigateli ---------- */
+function quiz(title,qs,fmt,level,id,again){let n=0,ok=0,streak=0;const wrong=[];
+function next(){if(n>=qs.length)return finish(id,ok,qs.length,again,wrong);const x=qs[n],c=screen(title),bar=el('div',null,'bar'),fill=el('i');fill.style.width=n/qs.length*100+'%';add(bar,fill);add(c,bar,el('p',`Savol ${n+1} / ${qs.length}`,'msg'),el('div',x.q,'q'));
+const f=fmt==='mix'?pick(['choice','tf','fill']):fmt,area=el('div'),msg=el('div',null,'msg');let done=false;
+function answer(good){if(done)return;done=true;stop();area.querySelectorAll('button,input').forEach(b=>b.disabled=true);beep(good);if(good){ok++;streak=0;msg.textContent='✅ To\'g\'ri! '+x.why}else{streak++;wrong.push(x);msg.textContent=`❌ To'g'ri javob: ${x.a}\n${x.why}`}n++;add(c,add(el('div',null,'row'),btn('Keyingi ➜',next)))}
+if(f==='tf'){const truth=Math.random()<.5,shown=truth?x.a:options(x,4).find(v=>v!==x.a);add(area,el('div',`Taklif qilingan javob: ${shown}`,'q'));const r=el('div',null,'opts');[[true,'👍 To\'g\'ri'],[false,'👎 Noto\'g\'ri']].forEach(([v,t])=>{const b=btn(t,()=>{b.className=v===truth?'ok':'no';answer(v===truth)});add(r,b)});add(area,r)}
+else if(f==='fill'){const inp=el('input');inp.placeholder='Javobni yozing';inp.autocomplete='off';const go=()=>{if(inp.value.trim())answer(norm(inp.value)===norm(x.a))};inp.onkeydown=e=>{if(e.key==='Enter')go()};add(area,add(el('div',null,'row'),inp,btn('Tekshirish',go)))}
+else{const r=el('div',null,'opts');options(x,level?4:3).forEach(v=>{const b=btn(v,()=>{if(v!==x.a)b.className='no';r.querySelectorAll('button').forEach(z=>{if(z.textContent===x.a)z.className='ok'});answer(v===x.a)});add(r,b)});add(area,r)}
+const hintText=()=>f==='tf'?'💡 Mavzu: '+x.topic+'. Javobni avval o\'zingiz toping.':x.a.length<2?'💡 Darsni eslang: '+lessonOf(x.topic):`💡 Javob "${x.a[0]}" bilan boshlanadi, uzunligi ${x.a.length} belgi.`;
+add(c,area,msg,add(el('div',null,'row'),btn('💡 Maslahat',()=>{if(!done)msg.textContent=hintText()})));if(streak>=2)msg.textContent=hintText();
+if(fmt==='timed'){let t=[25,20,15][level];const tm=el('div',`⏱ ${t}`,'q');c.insertBefore(tm,area);every(()=>{tm.textContent=`⏱ ${--t}`;if(t<=0)answer(false)},1000)}}
+next()}
+
+/* juftini topish */
+function matching(title,t,level,id,again){let round=0,ok=0,tries=0;const all=make(t,level,60),used=new Set(),rounds=[];for(let r=0;r<3;r++){const g=[],q=new Set(),a=new Set();for(const x of all){if(g.length===4)break;if(!used.has(x.q)&&!q.has(x.q)&&!a.has(x.a)){g.push(x);q.add(x.q);a.add(x.a);used.add(x.q)}}if(g.length>1)rounds.push(g)}
+const count=rounds.reduce((s,g)=>s+g.length,0),wrong=[];
+function next(){if(round>=rounds.length)return finish(id,ok,count,again,wrong);const g=rounds[round],c=screen(title),msg=el('div','Savolni, keyin javobini tanlang','msg'),wrap=el('div',null,'opts'),L=el('div'),Rt=el('div');let cur=null,left=g.length;const missed=new Set();
+const style=b=>{b.style.width='100%';b.style.margin='5px 0';b.style.whiteSpace='pre-line';return b};
+g.forEach(x=>{const b=style(btn(x.q,()=>{if(cur)cur.b.classList.remove('sel');cur={x,b};b.classList.add('sel')}));add(L,b)});
+mix(g).forEach(x=>{const b=style(btn(x.a,()=>{if(!cur){msg.textContent='Avval chapdan savol tanlang';return}tries++;if(cur.x.a===x.a){beep(true);cur.b.className=b.className='ok';cur.b.disabled=b.disabled=true;if(!missed.has(cur.x))ok++;msg.textContent='✅ '+cur.x.why;cur=null;if(!--left){round++;add(c,add(el('div',null,'row'),btn('Keyingi ➜',next)))}}else{beep(false);if(!missed.has(cur.x)){missed.add(cur.x);wrong.push(cur.x)}msg.textContent=`❌ Bu mos emas. 💡 To'g'ri izoh: ${cur.x.why}`}}));add(Rt,b)});
+add(wrap,L,Rt);add(c,el('p',`Bosqich ${round+1} / ${rounds.length}`,'msg'),wrap,msg)}
+next()}
+
+/* ---------- 40 ta test mini o'yin ---------- */
+const FM={choice:'Variant tanlash',tf:'To\'g\'ri/Noto\'g\'ri',match:'Juftini topish',fill:'Bo\'sh joyni to\'ldirish',timed:'Vaqtga qarshi'};
+const MINI=[];Object.entries(SUB).forEach(([s,o])=>o.t.forEach((t,i)=>{let f=Object.keys(FM)[i%5];if(t[0]==='logic'&&(f==='match'))f='choice';MINI.push({s,id:'t_'+t[0],name:t[1],f,t})}));
+function playMini(g){lesson(`${g.name} — ${FM[g.f]}`,g.t[2],()=>g.t[3](0),l=>{const again=()=>playMini(g);g.f==='match'?matching(g.name,g.t,l,g.id,again):quiz(g.name,make(g.t,l,10),g.f,l,g.id,again)})}
+
+/* ---------- 15 ta oddiy o'yin: 5 mexanika × 3 fan ---------- */
+const anyQ=(s,l)=>{const t=pick(SUB[s].t),x=t[3](l);x.topic=t[1];return x};
+function distinct(s,l,n,max){const out=[],q=new Set(),a=new Set();for(let g=0;out.length<n&&g<3000;g++){const x=anyQ(s,l);if(!q.has(x.q)&&!a.has(x.a)&&x.q.length<=max&&x.a.length<=max){q.add(x.q);a.add(x.a);out.push(x)}}return out}
+function memory(s,l,id,again){const qs=distinct(s,l,[4,6,8][l],90),c=screen('🃏 Xotira kartalari'),grid=el('div',null,'grid'),msg=el('div','Savol va javob juftligini toping','msg');let open=[],found=0,moves=0,lock=false;
+mix(qs.flatMap((x,i)=>[{i,t:x.q},{i,t:x.a}])).forEach(card=>{const b=btn('❓',()=>{if(lock||b.disabled||open.some(o=>o.b===b))return;b.textContent=card.t;b.classList.add('sel');open.push({b,card});if(open.length<2)return;moves++;const[p,r]=open;
+if(p.card.i===r.card.i){beep(true);p.b.className=r.b.className='mem ok';p.b.disabled=r.b.disabled=true;open=[];msg.textContent=qs[card.i].why;if(++found===qs.length){const score=Math.max(1,qs.length-Math.max(0,Math.floor((moves-qs.length*2)/2)));later(()=>finish(id,Math.min(score,qs.length),qs.length,again),1500)}}
+else{lock=true;beep(false);later(()=>{open.forEach(o=>{o.b.textContent='❓';o.b.classList.remove('sel')});open=[];lock=false},1700)}},'mem');b.style.whiteSpace='pre-line';add(grid,b)});add(c,grid,msg)}
+/* sharlar, sprint va yurak o'yinlari */
+function arcade(kind,s,l,id,again){let n=0,ok=0,lives=3,time=[90,75,60][l];const wrong=[],title={balloon:'🎈 Sharlarni yor',sprint:'⚡ Tezkor sprint',lives:'❤️ Uch jon'}[kind];let clock;const run0=()=>{
+const c=screen(title),info=el('div',null,'msg'),qq=el('div',null,'q'),box=el('div',null,kind==='balloon'?'grid':'opts'),msg=el('div',null,'msg');add(c,info,qq,box,msg);
+const upd=()=>info.textContent=`✅ ${ok}  `+(kind==='sprint'?`⏱ ${time}`:kind==='lives'?'❤️'.repeat(lives):`Savol ${Math.min(n+1,12)}/12`);
+const end=()=>finish(id,ok,kind==='balloon'?12:kind==='lives'?Math.max(15,n):Math.max(12,n),again,wrong);
+function ask(){if((kind==='balloon'&&n>=12)||(kind==='lives'&&(lives<=0||n>=15)))return end();const x=anyQ(s,l);qq.textContent=x.q;box.innerHTML='';msg.textContent='';upd();let done=false;options(x,4).forEach(v=>{const b=btn(v,()=>{if(done)return;done=true;n++;const good=v===x.a;beep(good);b.classList.add(good?'ok':'no');if(good){ok++;if(kind==='balloon')b.textContent='💥 '+v}else{lives--;wrong.push(x);msg.textContent=`To'g'ri javob: ${x.a}\n${x.why}`}upd();later(ask,good?600:2800)},kind==='balloon'?'balloon':'');add(box,b)})}
+if(kind==='sprint')clock=every(()=>{time--;upd();if(time<=0)end()},1000);ask()};run0()}
+function builder(s,l,id,again){let n=0,ok=0;const wrong=[],qs=[];for(let g=0;qs.length<8&&g<3000;g++){const x=anyQ(s,l);if(x.a.length>=2&&x.a.length<=12&&!qs.some(y=>y.q===x.q))qs.push(x)}
+function next(){if(n>=qs.length)return finish(id,ok,qs.length,again,wrong);const x=qs[n],c=screen('🧩 Javobni yig\''),out=el('div','▁','q'),tiles=el('div',null,'row'),msg=el('div',null,'msg'),used=[];let done=false;
+const letters=[...x.a];let sh=mix(letters);if(sh.join('')===x.a)sh=[...sh.slice(1),sh[0]];
+sh.forEach(ch=>{const b=btn(ch===' '?'␣':ch,()=>{if(done)return;used.push({ch,b});b.disabled=true;show();if(used.length===letters.length){done=true;const good=used.map(u=>u.ch).join('')===x.a;beep(good);if(good)ok++;else wrong.push(x);msg.textContent=(good?'✅ To\'g\'ri! ':`❌ To'g'ri javob: ${x.a}\n`)+x.why;n++;add(c,add(el('div',null,'row'),btn('Keyingi ➜',next)))}});add(tiles,b)});
+const show=()=>out.textContent=used.map(u=>u.ch).join('')||'▁';
+add(c,el('p',`${n+1} / ${qs.length}`,'msg'),el('div',x.q,'q'),out,tiles,msg,add(el('div',null,'row'),btn('⌫ O\'chirish',()=>{if(done)return;const u=used.pop();if(u)u.b.disabled=false;show()}),btn('💡 Maslahat',()=>{if(!done)msg.textContent='Birinchi belgi: '+x.a[0]})))}
+next()}
+const MECH={memory:['🃏 Xotira kartalari','Kartalarni ochib, savolga mos javobni toping.'],balloon:['🎈 Sharlarni yor','To\'g\'ri javobli sharni bosing. 12 ta savol.'],builder:['🧩 Javobni yig\'','Belgilarni to\'g\'ri tartibda bosib javobni yig\'ing.'],sprint:['⚡ Tezkor sprint','Vaqt tugaguncha iloji boricha ko\'p javob bering.'],lives:['❤️ Uch jon','3 ta xatogacha 15 savolga yeting.']};
+const SIMPLE=[];Object.keys(SUB).forEach(s=>Object.keys(MECH).forEach(k=>SIMPLE.push({s,k,id:`s_${s}_${k}`,name:MECH[k][0]})));
+function playSimple(g){lesson(`${g.name} — ${SUB[g.s].n}`,MECH[g.k][1]+'\nSavollar shu fanning turli mavzularidan olinadi.',()=>anyQ(g.s,0),l=>{const again=()=>playSimple(g);if(g.k==='memory')memory(g.s,l,g.id,again);else if(g.k==='builder')builder(g.s,l,g.id,again);else arcade(g.k,g.s,l,g.id,again)})}
+
+/* ---------- PRO 1: Qal'a himoyasi ---------- */
+const WAVES=[['O\'rmon chekkasi',0],['Tosh ko\'prik',2],['Qorong\'i yo\'l',1],['Muz vodiysi',3],['Sehrgar minorasi',4],['Cho\'l qo\'shini',5],['Kristall g\'or',9],['Vulqon darasi',12],['Qora darvoza',13],['Yakuniy jang: Ajdar',-1]];
+function castle(level=1,stage=0,hp=5,score=0,miss=0){const w=WAVES[stage],need=stage===9?8:5;const c=screen(`🏰 ${stage+1}/10: ${w[0]}`);
+const t=w[1]<0?null:M[w[1]];add(c,el('div',stage===0?'Ajdar qo\'shini qal\'aga hujum qildi! Misolni yechsangiz, to\'p otiladi. Dushman yetib kelsa, qal\'a zarar ko\'radi.':`Navbatdagi to'lqin! Qal'a joni: ${'❤️'.repeat(hp)}`,'q'),el('div','📖 '+(t?t[2]:'Yakuniy sinov: barcha mavzular aralash.'),'msg'),add(el('div',null,'row'),btn('⚔️ Jangni boshlash',fight)));
+function fight(){let kills=0;const c=screen(`🏰 ${w[0]}`),info=el('div',null,'msg'),field=el('div',null,'field'),castleI=el('span','🏰'),foe=el('span',stage===9?'🐉':pick(['👹','👺','🧟','👾'])),qq=el('div',null,'q'),box=el('div',null,'opts'),msg=el('div',null,'msg');castleI.style.left='2%';add(field,castleI,foe);add(c,info,field,qq,box,msg);let pos=85,x,paused=false;
+const upd=()=>info.textContent=`Qal'a ${'❤️'.repeat(hp)}   Dushman: ${kills}/${need}   Ball: ${score}`;
+function spawn(){if(kills>=need){beep(true);confetti();if(stage===9){S.stars.pro_castle=Math.max(S.stars.pro_castle||0,hp>=4?3:hp>=2?2:1);return proEnd('🏆 Ajdar mag\'lub bo\'ldi!',score,()=>castle(level))}S.xp+=20;save();return later(()=>castle(level,stage+1,Math.min(5,hp+1),score,miss),900)}
+x=t?t[3](level):anyQ('m',level);pos=85;paused=false;qq.textContent=x.q;msg.textContent='';box.innerHTML='';upd();options(x,4).forEach(v=>{const b=btn(v,()=>{if(paused)return;if(v===x.a){paused=true;beep(true);b.className='ok';foe.textContent='💥';kills++;score+=10;upd();later(()=>{foe.textContent=stage===9?'🐉':pick(['👹','👺','🧟','👾']);spawn()},600)}else{beep(false);b.className='no';b.disabled=true;miss++;pos-=12;msg.textContent='💡 '+x.why}});add(box,b)})}
+every(()=>{if(paused)return;pos-=[.25,.35,.5][level];foe.style.left=pos+'%';if(pos<=12){paused=true;hp--;beep(false);upd();msg.textContent=`💔 Dushman yetib keldi! ${x.q} → ${x.a}\n${x.why}`;box.innerHTML='';if(hp<=0)later(()=>proLose(()=>castle(level,stage,5,score)),2500);else later(spawn,3000)}},100);spawn()}}
+function proEnd(text,score,again){S.xp+=score;save();const c=screen('G\'alaba!');add(c,el('div','🏆','scene'),el('div',`${text}\n+${score} ball`,'q'),add(el('div',null,'row'),btn('🔁 Boshidan',again),btn('🏠 Bosh sahifa',home)));confetti()}
+function proLose(retry){const c=screen('Qal\'a quladi');add(c,el('div','🏚️','scene'),el('div','Taslim bo\'lmang! Shu bosqichdan davom etish mumkin.','q'),add(el('div',null,'row'),btn('🔁 Bosqichni qayta o\'ynash',retry),btn('🏠 Bosh sahifa',home)))}
+
+/* ---------- PRO 2: Robot labirinti. S=start, G=maqsad, #=devor, *=kristall ---------- */
+const MAPS=[
+['S..G'],
+['S..','##.','##G'],
+['S...#','###.#','###.G'],
+['S.#..','#.#.#','#...#','###.G'],
+['S....G','######'],
+['S..#..','##.#.#','...#.#','.###.#','.....G'],
+['S.*..','####.','G....'],
+['S...#*','.##.#.','.#....','.#.##.','...#G.'],
+['S.#...*','..#.#..','.##.#.#','....#..','###...#','*...#.G'],
+['S..#...*','##.#.#..','...#.#.#','.###.#..','.....##.','####....','*..#.##.','.#.....G']];
+const MTXT=['Oldinga buyrug\'i robotni qaragan tomoniga 1 katak yuritadi.','Chapga va O\'ngga buyruqlari robotni joyida buradi.','Algoritm — buyruqlarning aniq ketma-ketligi.','Xato topilsa, buyruqlarni o\'chirib tuzating. Bu — debugging.','×3 tugmasi oxirgi buyruqni jami 3 marta bajartiradi. Bu — sikl.','Katta masalani kichik qismlarga bo\'ling.','Avval barcha 💎 kristallarni yig\'ib, keyin bayroqqa boring.','Yo\'lni boshlashdan oldin rejalashtiring.','Bir nechta kristall: qaysi tartibda yig\'ish qulay?','Yakuniy sinov! Barcha bilimlaringizni ishlating.'];
+function robot(stage=0,score=0){const map=MAPS[stage],H=map.length,W=map[0].length,c=screen(`🤖 ${stage+1}/10: Yo'qolgan kristallar`),grid=el('div',null,'maze'),prog=el('div','Dastur: (bo\'sh)','msg'),msg=el('div',null,'msg');grid.style.gridTemplateColumns=`repeat(${W},1fr)`;
+let cmds=[],busy=false,st;const DIR=[[1,0],[0,1],[-1,0],[0,-1]],ICON={F:'⬆️',L:'↩️',R:'↪️'};
+function reset(){let sx=0,sy=0,gems=new Set();map.forEach((r,y)=>[...r].forEach((ch,x)=>{if(ch==='S'){sx=x;sy=y}if(ch==='*')gems.add(x+','+y)}));st={x:sx,y:sy,d:0,gems};draw()}
+function draw(){grid.innerHTML='';map.forEach((r,y)=>[...r].forEach((ch,x)=>{const cell=el('div',null,'cell'+(ch==='#'?' wall':''));if(st.x===x&&st.y===y){const b=el('span','➤','bot');b.style.transform=`rotate(${st.d*90}deg)`;cell.style.background='#7c3aed';add(cell,b)}else if(ch==='G')cell.textContent='🏁';else if(st.gems.has(x+','+y))cell.textContent='💎';add(grid,cell)}))}
+const show=()=>prog.textContent=`Dastur (${cmds.length}): `+(cmds.map(k=>ICON[k]).join(' ')||'(bo\'sh)');
+const push=k=>{if(busy||cmds.length>=80)return;cmds.push(k);show()};
+function exec(){if(busy||!cmds.length)return;reset();busy=true;let i=0;const t=every(()=>{if(i>=cmds.length){clearInterval(t);busy=false;beep(false);msg.textContent=st.gems.size?'💡 Hali kristall qoldi yoki bayroqqa yetmadingiz. Dasturni davom ettiring.':'💡 Bayroqqa yetmadingiz. Dasturni davom ettiring.';return}
+const k=cmds[i++];if(k==='L')st.d=(st.d+3)%4;else if(k==='R')st.d=(st.d+1)%4;else{const nx=st.x+DIR[st.d][0],ny=st.y+DIR[st.d][1];if(nx<0||ny<0||nx>=W||ny>=H||map[ny][nx]==='#'){clearInterval(t);busy=false;beep(false);msg.textContent=`💥 ${i}-buyruqda to'siqqa urildi. Shu buyruqni tekshiring.`;return}st.x=nx;st.y=ny;st.gems.delete(nx+','+ny)}draw();
+if(map[st.y][st.x]==='G'&&!st.gems.size){clearInterval(t);beep(true);confetti();score+=30;msg.textContent='🎉 Bosqich yakunlandi!';later(()=>{if(stage===9){S.stars.pro_robot=3;proEnd('Robot barcha labirintlardan chiqdi!',score,()=>robot())}else{S.xp+=10;S.stars.pro_robot=Math.max(S.stars.pro_robot||0,stage>=6?2:stage>=3?1:0);save();robot(stage+1,score)}},1400)}},330)}
+add(c,el('div','📖 '+MTXT[stage]+'\nRobot boshida o\'ngga qaraydi.','msg'),grid,prog,
+add(el('div',null,'row'),btn('⬆️ Oldinga',()=>push('F')),btn('↩️ Chapga',()=>push('L')),btn('↪️ O\'ngga',()=>push('R')),btn('🔁 ×3',()=>{if(cmds.length){const k=cmds[cmds.length-1];push(k);push(k)}})),
+add(el('div',null,'row'),btn('▶️ Ishga tushirish',exec,'gold'),btn('⌫',()=>{if(!busy){cmds.pop();show()}}),btn('🗑 Tozalash',()=>{if(!busy){cmds=[];show();reset();msg.textContent=''}})),msg);reset()}
+
+/* ---------- PRO 3: English Adventure ---------- */
+/* [sahna, hikoya, dars, savol, variantlar (birinchisi to'g'ri), tuziladigan gap, tarjima] */
+const STORY=[
+['🏝️','Siz sirli orolda uyg\'ondingiz. To\'tiqush salom berdi: "Hello! What is your name?"','Ismni aytish: My name is …','To\'g\'ri javobni tanlang:',['My name is Aziz.','I am fine name.','Name my Aziz is.'],'I am on an island','Men oroldaman'],
+['🦜','To\'tiqush so\'radi: "How are you?"','How are you? — Ahvollaring qalay? Javob: I am fine, thank you.','Qanday javob berasiz?',['I am fine, thank you.','I am ten.','It is a parrot.'],'Nice to meet you','Tanishganimdan xursandman'],
+['🗺️','Qumda eski xarita yotibdi.','There is — birlikda, there are — ko\'plikda "bor".','There ___ a map on the sand.',['is','are','am'],'There is a map here','Bu yerda xarita bor'],
+['🌴','Daraxtda bananlar osilib turibdi. Siz ochsiz.','can — qila olmoq. Undan keyin fe\'l o\'zgarmaydi.','I can ___ the tree.',['climb','climbs','climbing'],'I can see some bananas','Men bir nechta banan ko\'ryapman'],
+['🌉','Ko\'prik yonida qorovul turibdi: "Where are you going?"','Hozirgi davomli zamon: am/is/are + fe\'l-ing.','I ___ to the cave.',['am going','goes','is go'],'I am looking for the treasure','Men xazinani qidiryapman'],
+['🌧️','Yomg\'ir boshlandi. Kulbaga yashirinish kerak.','under — tagida, in — ichida, on — ustida.','Kalit gilam TAGIDA. The key is ___ the carpet.',['under','on','in'],'The key is under the carpet','Kalit gilam tagida'],
+['🕯️','Kulbada keksa dengizchining kundaligi bor.','Past Simple o\'tgan voqeani bildiradi: find → found.','Yesterday the sailor ___ a cave.',['found','finds','find'],'He hid the gold there','U oltinni o\'sha yerga yashirdi'],
+['🦇','G\'or ichi qorong\'i. Yo\'lni tanlash kerak.','turn left — chapga buril, turn right — o\'ngga buril.','"O\'ngga buriling" qanday bo\'ladi?',['Turn right.','Turn left.','Go back.'],'Go straight and turn left','To\'g\'ri yuring va chapga buriling'],
+['🚪','Eshik so\'radi: "Which is bigger: an elephant or a mouse?"','Qiyoslash: big → bigger than.','An elephant is ___ a mouse.',['bigger than','big than','biggest'],'An elephant is bigger than a mouse','Fil sichqondan katta'],
+['💰','Yakuniy sinov! Sandiq qulfi: "What will you do with the treasure?"','will + fe\'l kelasi zamonni bildiradi.','I ___ it with my friends.',['will share','shared','shares'],'I will share it with my friends','Men uni do\'stlarim bilan bo\'lishaman']];
+function adventure(stage=0,hearts=5,score=0){const[ic,story,les,ask,opts,sent,tr]=STORY[stage],c=screen(`🧭 ${stage+1}/10-bob`),msg=el('div',null,'msg'),area=el('div'),info=el('div','❤️'.repeat(hearts),'msg');add(c,info,el('div',ic,'scene'),el('div',story,'q'),el('div','📖 '+les,'msg'),area,msg);
+function fail(h){beep(false);hearts--;info.textContent='❤️'.repeat(Math.max(0,hearts));msg.textContent=h;if(hearts<=0){area.innerHTML='';add(area,el('p','Jonlar tugadi.','msg'),add(el('div',null,'row'),btn('🔁 Shu bobni qayta o\'ynash',()=>adventure(stage,5,score))))}}
+function part1(){area.innerHTML='';add(area,el('div',ask,'q'));const r=el('div',null,'opts');mix(opts).forEach(v=>{const b=btn(v,()=>{if(v===opts[0]){beep(true);b.className='ok';score+=10;msg.textContent='✅ Correct!';r.querySelectorAll('button').forEach(z=>z.disabled=true);later(part2,900)}else{b.className='no';b.disabled=true;fail('💡 Darsni qayta o\'qing: '+les)}});add(r,b)});add(area,r)}
+function part2(){area.innerHTML='';msg.textContent='';const words=sent.split(' ');let k=0;const out=el('div','…','q'),r=el('div',null,'row');let sh=mix(words);if(sh.join(' ')===sent)sh.reverse();sh.forEach(w=>{const b=btn(w,()=>{if(hearts<=0)return;if(w===words[k]){b.disabled=true;k++;beep(true);out.textContent=words.slice(0,k).join(' ');if(k===words.length){score+=20;r.querySelectorAll('button').forEach(z=>z.disabled=true);msg.textContent='🎉 '+sent+'.';add(area,add(el('div',null,'row'),btn('Davom etish ➜',()=>{if(stage===9){S.stars.pro_adv=hearts>=4?3:hearts>=2?2:1;proEnd('Siz xazinani topdingiz!',score,()=>adventure())}else adventure(stage+1,Math.min(5,hearts+1),score)})))}}else fail(`💡 Navbatdagi so'z "${words[k][0]}" harfi bilan boshlanadi.`)});add(r,b)});add(area,el('div',`Gapni tuzing: "${tr}"`,'q'),out,r)}
+part1()}
+
+const PRO=[['pro_castle','🏰 Qal\'a himoyasi','Matematika · 10 bosqich',()=>{lesson('🏰 Qal\'a himoyasi','Misollarni yechib qal\'ani himoya qiling. 10-bosqichda ajdar kutmoqda!',null,l=>castle(l))}],
+['pro_robot','🤖 Robot labirinti','Informatika · 10 bosqich',()=>robot()],['pro_adv','🧭 English Adventure','Ingliz tili · 10 bob',()=>adventure()]];
+
+/* ---------- menyu, test markazi, yutuqlar ---------- */
+function tiles(c,list){const g=el('div',null,'grid');list.forEach(([title,sub,fn,cls],i)=>{const b=btn(title,fn,'tile '+(cls||''));b.style.animationDelay=Math.min(i*25,500)+'ms';add(b,el('small',sub));add(g,b)});add(c,g)}
+function home(){const c=screen();add(c,el('div','🎓','scene'),el('h1','O\'yna, o\'rgan, g\'olib bo\'l!'));tiles(c,[['📝 Test mini o\'yinlar','40 ta',()=>section('mini')],['🎮 Oddiy o\'yinlar','15 ta',()=>section('simple')],['👑 Pro o\'yinlar','3 ta',()=>section('pro'),'gold'],['🎯 Test markazi','O\'zingiz test tuzing',testCenter],['🏅 Yutuqlar','Natijalaringiz',awards]])}
+const mark=id=>S.stars[id]?'⭐'.repeat(S.stars[id]):'☆☆☆';
+function section(kind,filter='m'){if(kind==='pro'){const c=screen('👑 Pro o\'yinlar');return tiles(c,PRO.map(p=>[p[1],`${p[2]} ${mark(p[0])}`,p[3],'gold']))}const c=screen(kind==='mini'?'📝 Test mini o\'yinlar':'🎮 Oddiy o\'yinlar'),r=el('div',null,'row');Object.entries(SUB).forEach(([k,o])=>add(r,btn(`${o.i} ${o.n}`,()=>section(kind,k),k===filter?'sel':'')));add(c,r);const list=(kind==='mini'?MINI:SIMPLE).filter(g=>g.s===filter);tiles(c,list.map(g=>[g.name,`${g.f?FM[g.f]:SUB[g.s].n} ${mark(g.id)}`,()=>g.f?playMini(g):playSimple(g)]))}
+function testCenter(){const c=screen('🎯 Test markazi'),sel=list=>{const s=el('select');list.forEach(([v,t])=>{const o=el('option',t);o.value=v;add(s,o)});return s};
+const sub=sel(Object.entries(SUB).map(([k,o])=>[k,o.n])),top=el('select'),lv=sel(LV.map((n,i)=>[i,n])),cnt=sel([5,10,15,20,30].map(n=>[n,n+' ta savol']));cnt.value='10';lv.value='0';
+const fillTop=()=>{top.innerHTML='';[['all','Barcha mavzular'],...SUB[sub.value||'m'].t.map((t,i)=>[i,t[1]])].forEach(([v,t])=>{const o=el('option',t);o.value=v;add(top,o)});top.value='all'};sub.value='m';sub.onchange=fillTop;fillTop();
+function start(){const s=sub.value,tv=top.value,l=+lv.value,n=+cnt.value;let qs=[];const ts=tv==='all'?mix(SUB[s].t):[SUB[s].t[+tv]];const pools=ts.map(t=>make(t,l,Math.ceil(n/ts.length)));for(let i=0;qs.length<n&&i<n;i++)pools.forEach(p=>{if(p[i]&&qs.length<n)qs.push(p[i])});
+if(tv!=='all'){const seen=new Set();qs=qs.filter(x=>{const k=x.q+x.a;if(seen.has(k))return false;seen.add(k);return true})}const go=()=>quiz('🎯 '+SUB[s].n+' testi',mix(qs),'mix',l,null,testCenter);go()}
+add(c,add(el('div',null,'row'),sub,top,lv,cnt),el('p','Bir mavzuda savollar kam bo\'lsa, test qisqaroq bo\'ladi.','msg'),add(el('div',null,'row'),btn('Testni boshlash ▶',start,'gold')))}
+function awards(){const c=screen('🏅 Yutuqlar'),done=Object.values(S.stars).filter(v=>v>0).length;const A=[['🌱 Ilk qadam','1 ta o\'yinda yulduz',done>=1],['🔥 Izlanuvchi','10 ta o\'yinda yulduz',done>=10],['💎 Bilimdon','30 ta o\'yinda yulduz',done>=30],['👑 Chempion','58 ta o\'yinda yulduz',done>=58],['⭐ Yulduz ovchi','50 ta yulduz',total()>=50],['🚀 Ming ball','1000 ball',S.xp>=1000]];add(c,el('div',`Yulduzli o'yinlar: ${done} / 58`,'q'));tiles(c,A.map(a=>[a[2]?a[0]:'🔒 '+a[0],a[1],()=>{},a[2]?'gold':'']));let armed=false;const b=btn('Natijalarni o\'chirish',()=>{if(!armed){armed=true;b.textContent='Tasdiqlash uchun yana bosing';return}S.xp=0;S.stars={};save();awards()});add(c,add(el('div',null,'row'),b))}
+home();
+</script>
+</body>
+</html>
